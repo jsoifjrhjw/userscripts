@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube 재생목록 길이순 정렬 (개인용)
 // @namespace    local.private.youtube.playlist.sorter
-// @version      4.1.0
+// @version      4.1.1
 // @description  PC·모바일 웹 재생목록 및 재생 화면에서 길이순 정렬 및 복구
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -9,8 +9,8 @@
 // @grant        none
 // @run-at       document-idle
 // @noframes
-// @updateURL    none
-// @downloadURL  none
+// @updateURL    https://raw.githubusercontent.com/jsoifjrhjw/userscripts/main/youtube-playlist-sorter.user.js
+// @downloadURL  https://raw.githubusercontent.com/jsoifjrhjw/userscripts/main/youtube-playlist-sorter.user.js
 // ==/UserScript==
 // Original inspiration: KohGeek, SortYoutubePlaylistByDuration (GPL-2.0-only).
 // This rewritten personal version is distributed under GPL-2.0-only.
