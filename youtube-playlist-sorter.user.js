@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube 재생목록 길이순 정렬 (개인용)
 // @namespace    local.private.youtube.playlist.sorter
-// @version      4.1.3
+// @version      4.1.4
 // @description  PC·모바일 웹 재생목록 및 재생 화면에서 길이순 정렬 및 복구
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -17,7 +17,7 @@
 (() => {
   'use strict';
   const HOST = 'private-yt-sorter-v4';
-  const VERSION = '4.1.3';
+  const VERSION = '4.1.4';
   const previous = document.getElementById(HOST);
   if (previous) {
     const version = previous.getAttribute('data-sorter-version');
@@ -150,11 +150,17 @@
   style.textContent=`:host{all:initial} section{position:fixed;z-index:2147483646;bottom:calc(72px + env(safe-area-inset-bottom,0px));right:12px;max-width:calc(100vw - 24px);font:14px system-ui,sans-serif;color:#f5f5f5;background:#202124;border:1px solid #555;border-radius:14px;padding:10px;box-sizing:border-box;box-shadow:0 4px 18px #0005} section[hidden],div[hidden]{display:none!important} button,select,input{font:inherit;color:inherit;background:#36373a;border:1px solid #777;border-radius:8px;padding:9px;box-sizing:border-box}button{cursor:pointer}button:disabled{opacity:.5;cursor:default} .line{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px} #status{max-width:290px;overflow-wrap:anywhere;white-space:pre-wrap;margin-top:8px;font-size:12px} progress{width:100%;margin-top:8px} input{width:85px} @media(max-width:600px){section{bottom:calc(75px + env(safe-area-inset-bottom,0px));right:8px;max-width:calc(100vw - 16px)} button,select,input{font-size:14px;min-height:40px}}`;
   style.textContent += `
     section{opacity:1;transition:opacity 180ms ease}
-    section.is-idle{opacity:.5}
+    section.is-collapsed.is-idle{opacity:.5}
     section.is-collapsed{padding:0;border:0;background:transparent;box-shadow:none;border-radius:50%;width:58px;height:58px}
     #sorter-toggle{display:flex;align-items:center;justify-content:center;width:58px;height:58px;min-width:58px;min-height:58px;padding:0;border:1px solid #555;border-radius:50%;background:#202124;box-shadow:0 4px 18px #0005;touch-action:manipulation}
     #sorter-toggle svg{display:block;width:31px;height:23px;pointer-events:none}
-    #sorter-toggle:focus-visible{outline:2px solid #fff;outline-offset:2px}
+    section{color-scheme:light;--sort-bg:#fff;--sort-fg:#161616;--sort-control:#f3f3f3;--sort-border:#c9c9c9;--sort-muted:#666;--sort-shadow:0 4px 18px #0003;color:var(--sort-fg);background:var(--sort-bg);border-color:var(--sort-border);box-shadow:var(--sort-shadow)}
+    button,select,input{color:var(--sort-fg);background:var(--sort-control);border-color:var(--sort-border)}
+    #sorter-toggle{background:var(--sort-bg);border-color:var(--sort-border);box-shadow:var(--sort-shadow)}
+    #sorter-toggle:disabled{opacity:1;cursor:default}
+    #sorter-toggle:focus-visible{outline:2px solid var(--sort-fg);outline-offset:2px}
+    @media(prefers-color-scheme:dark){section{color-scheme:dark;--sort-bg:#161616;--sort-fg:#f5f5f5;--sort-control:#303030;--sort-border:#555;--sort-muted:#aaa;--sort-shadow:0 4px 18px #0006}}
+    #sorter-version{color:var(--sort-muted);font:11px system-ui;text-align:right;margin-top:5px}
     @media(max-width:600px){section.is-collapsed{width:62px;height:62px}#sorter-toggle{width:62px;height:62px;min-width:62px;min-height:62px}}
     @media(prefers-reduced-motion:reduce){section{transition:none}}
   `;
@@ -176,15 +182,18 @@
   const body=el('div','',panel);body.id='sorter-controls';
   toggle.setAttribute('aria-controls',body.id);
   function setExpanded(open){
+    if(running && !open)return;
     body.hidden=!open;panel.classList.toggle('is-collapsed',!open);
     toggle.setAttribute('aria-expanded',String(open));
     toggle.setAttribute('aria-label',open?'영상 길이 정렬 메뉴 닫기':'영상 길이 정렬 메뉴 열기');
+    wake();
   }
   let idleTimer=0;
   function clearIdle(){clearTimeout(idleTimer);idleTimer=0;}
+  function canFade(){return !panel.hidden && body.hidden && !running;}
   function wake(){
     clearIdle();panel.classList.remove('is-idle');
-    if(!panel.hidden)idleTimer=setTimeout(()=>{idleTimer=0;if(!panel.hidden)panel.classList.add('is-idle');},5000);
+    if(canFade())idleTimer=setTimeout(()=>{idleTimer=0;if(canFade())panel.classList.add('is-idle');},5000);
   }
   for(const event of ['pointerdown','click','keydown','input','change'])panel.addEventListener(event,wake);
   setExpanded(false);
@@ -200,14 +209,15 @@
   const start=el('button','정렬 시작',line2), cancel=el('button','중단',line2), undo=el('button','원래 순서 복구',line2);
   const progress=el('progress','',body);progress.max=1;progress.value=0;
   const msg=el('div','준비 완료',body);msg.id='status';msg.setAttribute('aria-live','polite');
-  const versionLabel=el('div','v'+VERSION,body);versionLabel.style.cssText='font:11px system-ui;color:#aaa;text-align:right;margin-top:5px';
+  const versionLabel=el('div','v'+VERSION,body);versionLabel.id='sorter-version';
   function status(s){msg.textContent=s;}
-  function controls(){start.disabled=undo.disabled=direction.disabled=scope.disabled=count.disabled=running;cancel.disabled=!running;}
+  function controls(){start.disabled=undo.disabled=direction.disabled=scope.disabled=count.disabled=toggle.disabled=running;cancel.disabled=!running;wake();}
   cancel.onclick=()=>{stop=true;status('중단 요청됨. 진행 중인 요청은 완료될 수 있습니다.');};
   async function run(restore) {
     if(running || !allowed(id()))return;
     active=id(); account=backupKey(active); running=true;stop=false;changed=false;controls();progress.value=0;
     const p=active;
+    let completed=false;
     try {
       const rows=await read(p);check();const before=ids(rows);
       if(!rows.length){status('재생목록이 비어 있습니다.');return;}
@@ -222,7 +232,7 @@
         desired=targetOrder(rows,direction.value==='desc',Math.min(n,rows.length));
       }
       const moves=plan(before,desired);
-      if(!moves.length){status('이미 원하는 순서입니다.');progress.value=1;return;}
+      if(!moves.length){status('이미 원하는 순서입니다.');progress.value=1;completed=true;return;}
       const map=new Map(rows.map(r=>[r.key,r]));
       const preview=desired.slice(0,5).map((k,i)=>`${i+1}. ${map.get(k).title}`).join('\n');
       if(!confirm(`${restore?'원래 순서 복구':'길이순 정렬'}\n총 ${rows.length}개 / 이동 ${moves.length}회\n\n${preview}\n\n계정에 저장된 순서를 실제로 변경합니다. 진행하시겠습니까?`)){status('취소됨');return;}
@@ -249,9 +259,9 @@
       let actual=ids(await read(p,false));
       if(!same(actual,desired)){await sleep(1500);actual=ids(await read(p,false));}
       if(!same(actual,desired))throw new Error('서버 순서가 예상과 다릅니다. 새로고침 후 확인하세요.');
-      status(location.pathname === '/watch' ? '완료! 저장된 재생목록 순서가 변경되었습니다. 재생 패널의 순서는 새로고침 후 확인하세요.' : '완료! 새로고침하면 변경된 순서가 표시됩니다.');progress.value=1;
+      status(location.pathname === '/watch' ? '완료! 저장된 재생목록 순서가 변경되었습니다. 재생 패널의 순서는 새로고침 후 확인하세요.' : '완료! 새로고침하면 변경된 순서가 표시됩니다.');progress.value=1;completed=true;
     }catch(e){status(`${e.name==='AbortError'?'요청 시간 초과':e.message}${changed?'\n일부 변경이 저장되었을 수 있습니다. 새로고침 후 확인하거나 복구하세요.':''}`);}
-    finally{running=false;stop=false;active=null;controls();sync();}
+    finally{running=false;stop=false;active=null;controls();if(completed)setExpanded(false);sync();}
   }
   start.onclick=()=>run(false);undo.onclick=()=>run(true);controls();
   let last=null;
