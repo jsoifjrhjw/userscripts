@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube 재생목록 길이순 정렬 (개인용)
 // @namespace    local.private.youtube.playlist.sorter
-// @version      4.1.2
+// @version      4.1.3
 // @description  PC·모바일 웹 재생목록 및 재생 화면에서 길이순 정렬 및 복구
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -17,7 +17,17 @@
 (() => {
   'use strict';
   const HOST = 'private-yt-sorter-v4';
-  if (document.getElementById(HOST)) return;
+  const VERSION = '4.1.3';
+  const previous = document.getElementById(HOST);
+  if (previous) {
+    const version = previous.getAttribute('data-sorter-version');
+    if (version && version.localeCompare(VERSION, undefined, {numeric:true}) >= 0) return;
+    // A stale instance may survive a same-document navigation or duplicate injection.
+    // Never replace an instance with an enabled stop button (a sort may be in progress).
+    const oldButtons = previous.shadowRoot?.querySelectorAll('button') || [];
+    if (Array.from(oldButtons).some(b => b.textContent.trim() === '중단' && !b.disabled)) return;
+    previous.remove();
+  }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const id = () => {
     const params = new URLSearchParams(location.search);
@@ -133,7 +143,7 @@
     if (!same(sim,target)) throw new Error('정렬 시뮬레이션 실패');
     return moves;
   }
-  const host=document.createElement('div'); host.id=HOST; document.documentElement.append(host);
+  const host=document.createElement('div'); host.id=HOST; host.setAttribute('data-sorter-version',VERSION); document.documentElement.append(host);
   const root=host.attachShadow({mode:'open'});
   function el(tag,txt,parent) {const e=document.createElement(tag); if(txt)e.textContent=txt; if(parent)parent.append(e); return e;}
   const style=el('style','',root);
@@ -150,12 +160,19 @@
   `;
   const panel=el('section','',root); panel.hidden=true;
   const toggle=el('button','',panel); toggle.id='sorter-toggle';toggle.type='button';
-  toggle.setAttribute('aria-label','영상 길이 정렬 메뉴');toggle.title='영상 길이 정렬';
+  toggle.setAttribute('aria-label','영상 길이 정렬 메뉴');toggle.title='영상 길이 정렬 v'+VERSION;
+  toggle.style.setProperty('display','flex','important');
+  toggle.style.setProperty('aspect-ratio','1 / 1','important');
+  toggle.style.setProperty('border-radius','50%','important');
+  toggle.style.setProperty('padding','0','important');
+  toggle.style.setProperty('flex-shrink','0','important');
   const ns='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 32 24');svg.setAttribute('aria-hidden','true');
   const mark=document.createElementNS(ns,'rect');mark.setAttribute('width','32');mark.setAttribute('height','24');mark.setAttribute('rx','6');mark.setAttribute('fill','#ff0033');
   const triangle=document.createElementNS(ns,'path');triangle.setAttribute('d','M13 6.5 L23 12 L13 17.5 Z');triangle.setAttribute('fill','#fff');
-  svg.append(mark,triangle);toggle.append(svg);
+  svg.setAttribute('width','31');svg.setAttribute('height','23');
+  svg.style.setProperty('display','block','important');
+  svg.append(mark,triangle);toggle.replaceChildren(svg);
   const body=el('div','',panel);body.id='sorter-controls';
   toggle.setAttribute('aria-controls',body.id);
   function setExpanded(open){
@@ -183,6 +200,7 @@
   const start=el('button','정렬 시작',line2), cancel=el('button','중단',line2), undo=el('button','원래 순서 복구',line2);
   const progress=el('progress','',body);progress.max=1;progress.value=0;
   const msg=el('div','준비 완료',body);msg.id='status';msg.setAttribute('aria-live','polite');
+  const versionLabel=el('div','v'+VERSION,body);versionLabel.style.cssText='font:11px system-ui;color:#aaa;text-align:right;margin-top:5px';
   function status(s){msg.textContent=s;}
   function controls(){start.disabled=undo.disabled=direction.disabled=scope.disabled=count.disabled=running;cancel.disabled=!running;}
   cancel.onclick=()=>{stop=true;status('중단 요청됨. 진행 중인 요청은 완료될 수 있습니다.');};
@@ -243,6 +261,7 @@
     return Array.from(document.querySelectorAll('video')).some(v=>v.webkitDisplayingFullscreen===true||v.webkitPresentationMode==='fullscreen');
   }
   function sync(){
+    if(!host.isConnected){stop=true;clearIdle();return;}
     const p=id();if(running&&p!==active)stop=true;
     const changedPage=p!==last&&!running;
     if(changedPage){last=p;setExpanded(false);}
