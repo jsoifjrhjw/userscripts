@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube 재생목록 길이순 정렬 (개인용)
 // @namespace    local.private.youtube.playlist.sorter
-// @version      4.1.1
+// @version      4.1.2
 // @description  PC·모바일 웹 재생목록 및 재생 화면에서 길이순 정렬 및 복구
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -138,10 +138,40 @@
   function el(tag,txt,parent) {const e=document.createElement(tag); if(txt)e.textContent=txt; if(parent)parent.append(e); return e;}
   const style=el('style','',root);
   style.textContent=`:host{all:initial} section{position:fixed;z-index:2147483646;bottom:calc(72px + env(safe-area-inset-bottom,0px));right:12px;max-width:calc(100vw - 24px);font:14px system-ui,sans-serif;color:#f5f5f5;background:#202124;border:1px solid #555;border-radius:14px;padding:10px;box-sizing:border-box;box-shadow:0 4px 18px #0005} section[hidden],div[hidden]{display:none!important} button,select,input{font:inherit;color:inherit;background:#36373a;border:1px solid #777;border-radius:8px;padding:9px;box-sizing:border-box}button{cursor:pointer}button:disabled{opacity:.5;cursor:default} .line{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px} #status{max-width:290px;overflow-wrap:anywhere;white-space:pre-wrap;margin-top:8px;font-size:12px} progress{width:100%;margin-top:8px} input{width:85px} @media(max-width:600px){section{bottom:calc(75px + env(safe-area-inset-bottom,0px));right:8px;max-width:calc(100vw - 16px)} button,select,input{font-size:14px;min-height:40px}}`;
+  style.textContent += `
+    section{opacity:1;transition:opacity 180ms ease}
+    section.is-idle{opacity:.5}
+    section.is-collapsed{padding:0;border:0;background:transparent;box-shadow:none;border-radius:50%;width:58px;height:58px}
+    #sorter-toggle{display:flex;align-items:center;justify-content:center;width:58px;height:58px;min-width:58px;min-height:58px;padding:0;border:1px solid #555;border-radius:50%;background:#202124;box-shadow:0 4px 18px #0005;touch-action:manipulation}
+    #sorter-toggle svg{display:block;width:31px;height:23px;pointer-events:none}
+    #sorter-toggle:focus-visible{outline:2px solid #fff;outline-offset:2px}
+    @media(max-width:600px){section.is-collapsed{width:62px;height:62px}#sorter-toggle{width:62px;height:62px;min-width:62px;min-height:62px}}
+    @media(prefers-reduced-motion:reduce){section{transition:none}}
+  `;
   const panel=el('section','',root); panel.hidden=true;
-  const toggle=el('button','영상 길이 정렬 ▾',panel);
-  const body=el('div','',panel); body.hidden=true;
-  toggle.onclick=()=>{body.hidden=!body.hidden; toggle.textContent=body.hidden?'영상 길이 정렬 ▾':'영상 길이 정렬 ▴';};
+  const toggle=el('button','',panel); toggle.id='sorter-toggle';toggle.type='button';
+  toggle.setAttribute('aria-label','영상 길이 정렬 메뉴');toggle.title='영상 길이 정렬';
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 32 24');svg.setAttribute('aria-hidden','true');
+  const mark=document.createElementNS(ns,'rect');mark.setAttribute('width','32');mark.setAttribute('height','24');mark.setAttribute('rx','6');mark.setAttribute('fill','#ff0033');
+  const triangle=document.createElementNS(ns,'path');triangle.setAttribute('d','M13 6.5 L23 12 L13 17.5 Z');triangle.setAttribute('fill','#fff');
+  svg.append(mark,triangle);toggle.append(svg);
+  const body=el('div','',panel);body.id='sorter-controls';
+  toggle.setAttribute('aria-controls',body.id);
+  function setExpanded(open){
+    body.hidden=!open;panel.classList.toggle('is-collapsed',!open);
+    toggle.setAttribute('aria-expanded',String(open));
+    toggle.setAttribute('aria-label',open?'영상 길이 정렬 메뉴 닫기':'영상 길이 정렬 메뉴 열기');
+  }
+  let idleTimer=0;
+  function clearIdle(){clearTimeout(idleTimer);idleTimer=0;}
+  function wake(){
+    clearIdle();panel.classList.remove('is-idle');
+    if(!panel.hidden)idleTimer=setTimeout(()=>{idleTimer=0;if(!panel.hidden)panel.classList.add('is-idle');},5000);
+  }
+  for(const event of ['pointerdown','click','keydown','input','change'])panel.addEventListener(event,wake);
+  setExpanded(false);
+  toggle.onclick=()=>setExpanded(body.hidden);
   const line1=el('div','',body); line1.className='line';
   const direction=el('select','',line1);
   for(const [v,t] of [['asc','짧은 영상부터'],['desc','긴 영상부터']]){const o=el('option',t,direction);o.value=v;}
@@ -207,6 +237,21 @@
   }
   start.onclick=()=>run(false);undo.onclick=()=>run(true);controls();
   let last=null;
-  function sync(){const p=id();if(running&&p!==active)stop=true;panel.hidden=!allowed(p);if(p!==last&&!running){last=p;body.hidden=true;toggle.textContent='영상 길이 정렬 ▾';}}
+  function isFullscreen(){
+    if(document.fullscreenElement||document.webkitFullscreenElement||document.webkitCurrentFullScreenElement)return true;
+    if(document.querySelector('#movie_player.ytp-fullscreen, .html5-video-player.ytp-fullscreen, ytd-watch-flexy[fullscreen]:not([fullscreen="false"]), body[faux-fullscreen="true"]'))return true;
+    return Array.from(document.querySelectorAll('video')).some(v=>v.webkitDisplayingFullscreen===true||v.webkitPresentationMode==='fullscreen');
+  }
+  function sync(){
+    const p=id();if(running&&p!==active)stop=true;
+    const changedPage=p!==last&&!running;
+    if(changedPage){last=p;setExpanded(false);}
+    const hidden=!allowed(p)||isFullscreen();
+    const wasHidden=panel.hidden;
+    if(hidden!==wasHidden)panel.hidden=hidden;
+    if(hidden){clearIdle();panel.classList.remove('is-idle');}
+    else if(wasHidden||changedPage)wake();
+  }
+  for(const event of ['fullscreenchange','webkitfullscreenchange','webkitbeginfullscreen','webkitendfullscreen','webkitpresentationmodechanged'])document.addEventListener(event,sync,true);
   window.addEventListener('popstate',sync);document.addEventListener('yt-navigate-finish',sync);setInterval(sync,700);sync();
 })();
