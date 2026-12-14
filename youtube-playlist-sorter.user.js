@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube 재생목록 길이순 정렬 (개인용)
 // @namespace    local.private.youtube.playlist.sorter
-// @version      4.1.5
+// @version      4.1.6
 // @description  PC·모바일 웹 재생목록 및 재생 화면에서 길이순 정렬 및 복구
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -17,7 +17,7 @@
 (() => {
   'use strict';
   const HOST = 'private-yt-sorter-v4';
-  const VERSION = '4.1.5';
+  const VERSION = '4.1.6';
   const previous = document.getElementById(HOST);
   if (previous) {
     const version = previous.getAttribute('data-sorter-version');
@@ -260,7 +260,7 @@
       if(!same(actual,desired))throw new Error('서버 순서가 예상과 다릅니다. 새로고침 후 확인하세요.');
       status(location.pathname === '/watch' ? '완료! 저장된 재생목록 순서가 변경되었습니다. 재생 패널의 순서는 새로고침 후 확인하세요.' : '완료! 새로고침하면 변경된 순서가 표시됩니다.');progress.value=1;completed=true;
     }catch(e){status(`${e.name==='AbortError'?'요청 시간 초과':e.message}${changed?'\n일부 변경이 저장되었을 수 있습니다. 새로고침 후 확인하거나 복구하세요.':''}`);}
-    finally{running=false;stop=false;active=null;controls();if(completed)setExpanded(false);sync();}
+    finally{running=false;stop=false;active=null;controls();if(completed)setExpanded(false);sync();if(completed&&changed){status('완료! 새로고침합니다…');setTimeout(()=>location.reload(),800);}}
   }
   start.onclick=()=>run(false);undo.onclick=()=>run(true);controls();
   let last=null;
