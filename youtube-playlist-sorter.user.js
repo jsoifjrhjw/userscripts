@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube 재생목록 길이순 정렬 (개인용)
 // @namespace    local.private.youtube.playlist.sorter
-// @version      4.1.4
+// @version      4.1.5
 // @description  PC·모바일 웹 재생목록 및 재생 화면에서 길이순 정렬 및 복구
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -17,7 +17,7 @@
 (() => {
   'use strict';
   const HOST = 'private-yt-sorter-v4';
-  const VERSION = '4.1.4';
+  const VERSION = '4.1.5';
   const previous = document.getElementById(HOST);
   if (previous) {
     const version = previous.getAttribute('data-sorter-version');
@@ -235,7 +235,6 @@
       if(!moves.length){status('이미 원하는 순서입니다.');progress.value=1;completed=true;return;}
       const map=new Map(rows.map(r=>[r.key,r]));
       const preview=desired.slice(0,5).map((k,i)=>`${i+1}. ${map.get(k).title}`).join('\n');
-      if(!confirm(`${restore?'원래 순서 복구':'길이순 정렬'}\n총 ${rows.length}개 / 이동 ${moves.length}회\n\n${preview}\n\n계정에 저장된 순서를 실제로 변경합니다. 진행하시겠습니까?`)){status('취소됨');return;}
       check();
       const fresh=ids(await read(p,false));
       if(!same(fresh,before))throw new Error('재생목록이 변경되었습니다. 다시 실행하세요.');
