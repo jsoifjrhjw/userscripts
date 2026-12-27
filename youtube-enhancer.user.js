@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         유튜브 인핸서
 // @namespace    https://github.com/jsoifjrhjw
-// @version      5.0.0
+// @version      5.0.1
 // @description  재생목록 길이순 정렬, 검색 키워드 필터, 나중에 볼 동영상 버튼, 쇼츠 자동 스크롤을 하나로 합친 스크립트
 // @match        *://www.google.com/search*
 // @match        *://www.google.co.kr/search*
@@ -14,6 +14,7 @@
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
 // @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
 // @connect      www.youtube.com
 // @run-at       document-idle
 // @noframes
@@ -48,7 +49,8 @@
     return null;
   };
   const allowed = x => x && x !== 'LL' && !x.startsWith('RD');
-  const cfg = k => window.ytcfg?.get?.(k) ?? window.ytcfg?.data_?.[k];
+  const pageWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+  const cfg = k => pageWindow.ytcfg?.get?.(k) ?? pageWindow.ytcfg?.data_?.[k];
   let running = false, stop = false, active = null, changed = false, account = null;
   const same = (a,b) => a.length === b.length && a.every((v,i) => v === b[i]);
   const ids = rows => rows.map(x => x.key);
@@ -726,7 +728,7 @@
 
 
   const innertube = async (endpoint, body) => {
-    const ytcfg = window.ytcfg;
+    const ytcfg = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window).ytcfg;
     const apiKey = ytcfg?.get?.('INNERTUBE_API_KEY');
     const context = ytcfg?.get?.('INNERTUBE_CONTEXT');
     if (!apiKey || !context) throw new Error('INNERTUBE 설정을 찾을 수 없음');
